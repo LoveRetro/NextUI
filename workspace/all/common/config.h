@@ -480,6 +480,8 @@ void CFG_setRAProgressNotificationDuration(int seconds);
 int CFG_getRAAchievementSortOrder(void);
 void CFG_setRAAchievementSortOrder(int sortOrder);
 
+// Every CFG_set* writes the settings file immediately. CFG_init() only reads it,
+// and CFG_quit() does not write it.
 void CFG_sync(void);
 void CFG_quit(void);
 
