@@ -10,6 +10,11 @@
 
 NextUISettings settings = {0};
 
+// While > 0, CFG_sync() does not write. CFG_init() raises it so that loading the
+// file through the validating CFG_set* setters never writes the file back, and
+// batch setters raise it to write once at the end instead of once per value.
+static int syncSuppressed = 0;
+
 // deprecated
 uint32_t THEME_COLOR1_255;
 uint32_t THEME_COLOR2_255;
@@ -142,6 +147,7 @@ static void setPaletteNameRaw(const char *name);
 
 void CFG_init(FontLoad_callback_t cb, ColorSet_callback_t ccb)
 {
+    syncSuppressed++;
     CFG_defaults(&settings);
     settings.onFontChange = cb;
     settings.onColorSet = ccb;
@@ -540,6 +546,7 @@ void CFG_init(FontLoad_callback_t cb, ColorSet_callback_t ccb)
     // avoid reloading the font if not neccessary
     if (!fontLoaded)
         CFG_setFontFile(CFG_getFontFile());
+    syncSuppressed--;
 }
 
 const char* CFG_getFontFile(void)
@@ -570,6 +577,7 @@ void CFG_setFontFile(const char* filename)
 
     if (settings.onFontChange)
         settings.onFontChange(fontPath);
+    CFG_sync();
 }
 
 uint32_t CFG_getColor(int color_id)
@@ -633,6 +641,7 @@ void CFG_setColor(int color_id, uint32_t color)
 
     if(settings.onColorSet)
         settings.onColorSet();
+    CFG_sync();
 }
 
 // Predefined color palette selection (see palette.c for enumeration/loading)
@@ -673,14 +682,22 @@ void CFG_applyPalette(const char *name, const uint32_t colors[7])
         settings.customColors[6] = settings.color7_255;
     }
 
+    syncSuppressed++;
     for (int i = 0; i < 7; i++)
         CFG_setColor(i + 1, colors[i]);
     setPaletteNameRaw(name);
+    syncSuppressed--;
+    CFG_sync();
 }
 
 void CFG_clearPalette(void)
 {
+    // Already Custom: nothing changes, so do not write the file again
+    // (the color picker calls this after every CFG_setColor).
+    if (settings.paletteName[0] == '\0')
+        return;
     setPaletteNameRaw("");
+    CFG_sync();
 }
 
 void CFG_selectCustomPalette(void)
@@ -688,10 +705,13 @@ void CFG_selectCustomPalette(void)
     // Only restore when actually transitioning away from a palette: if we're
     // already Custom, the current colors are whatever the user has been editing
     // and must not be clobbered by the (now stale) backup.
+    syncSuppressed++;
     if (settings.paletteName[0] != '\0')
         for (int i = 0; i < 7; i++)
             CFG_setColor(i + 1, settings.customColors[i]);
     setPaletteNameRaw("");
+    syncSuppressed--;
+    CFG_sync();
 }
 
 bool CFG_getShowFolderNamesAtRoot(void)
@@ -1304,8 +1324,8 @@ int CFG_getFontStyle(void)
 void CFG_setFontStyle(int style)
 {
     settings.fontStyle = clamp(style, 0x00, 0x01);
-    CFG_sync();
-    // reload the font to apply the new style (if the font supports it)
+    // reload the font to apply the new style (if the font supports it);
+    // CFG_setFontFile also writes the file
     CFG_setFontFile(CFG_getFontFile());
 }
 
@@ -1600,6 +1620,9 @@ void CFG_get(const char *key, char *value)
 
 void CFG_sync(void)
 {
+    if (syncSuppressed > 0)
+        return;
+
     // write to file
     char settingsPath[MAX_PATH];
     const char *shared_userdata = getenv("SHARED_USERDATA_PATH");
@@ -1771,5 +1794,7 @@ void CFG_print(void)
 
 void CFG_quit(void)
 {
-    CFG_sync();
+    // Every CFG_set* writes the file, so there is nothing left to save here.
+    // Writing here would make read-only users (paks, nextval, poweroff) rewrite
+    // the settings file.
 }
