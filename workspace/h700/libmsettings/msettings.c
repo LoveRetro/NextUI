@@ -71,6 +71,8 @@ int scaleContrast(int);
 int scaleSaturation(int);
 int scaleExposure(int);
 int scaleVolume(int);
+static void applyCurrentVolume(void);
+static void setRawVolumeForSink(int sink, int val);
 
 int getInt(char* path) {
 	int i = 0;
@@ -145,6 +147,11 @@ static void loadSettings(void) {
 	if (fread(&saved, sizeof(saved), 1, file) == 1 &&
 		saved.version == SETTINGS_VERSION && fgetc(file) == EOF && !ferror(file)) {
 		memcpy(settings, &saved, sizeof(saved));
+		// The audio output is a live fact owned by audiomon, not a preference. A
+		// saved Bluetooth/USB sink is stale after a reboot or crash: nothing is
+		// connected yet, and trusting it makes the next steps treat the
+		// headphone volume as the volume of the built-in speaker.
+		settings->audiosink = AUDIO_SINK_DEFAULT;
 	}
 	fclose(file);
 }
@@ -183,7 +190,7 @@ void InitSettings(void) {
 	}
 
 	// Apply the current hardware settings without TrimUI FN-switch overrides.
-	SetVolume(GetVolume());
+	applyCurrentVolume();
 	SetBrightness(GetBrightness());
 	SetColortemp(GetColortemp());
 	SetContrast(GetContrast());
@@ -333,22 +340,38 @@ void SetDisplayCalBlueGain(int value) {
 }
 void SetVolume(int value) // 0-20
 {
-	SetRawVolume(scaleVolume(value));
-	if (settings->jack || settings->audiosink != AUDIO_SINK_DEFAULT)
+	// Read the output route once. audiomon changes the sink from another process,
+	// so reading it separately for the hardware and for the slot below could send
+	// a headphone volume to the speaker slot (or the other way round).
+	int sink = settings->audiosink;
+	int jack = settings->jack;
+	setRawVolumeForSink(sink, scaleVolume(value));
+	if (jack || sink != AUDIO_SINK_DEFAULT)
 		settings->headphones = value;
 	else
 		settings->speaker = value;
 	SaveSettings();
 }
+// Program the hardware for the route we are on now, from the volume that belongs
+// to that route. Unlike SetVolume(GetVolume()) it never writes a volume back into
+// a slot, so a sink change racing with it cannot copy one slot into the other.
+static void applyCurrentVolume(void) {
+	int sink = settings->audiosink;
+	int jack = settings->jack;
+	int value = (jack || sink != AUDIO_SINK_DEFAULT) ? settings->headphones : settings->speaker;
+	setRawVolumeForSink(sink, scaleVolume(value));
+}
 // TODO: wire up headphone-jack detection in H700 keymon.
 void SetJack(int value) {
 	settings->jack = value;
-	SetVolume(GetVolume());
+	applyCurrentVolume();
+	SaveSettings();
 }
 // monitored and set by thread in audiomon
 void SetAudioSink(int value) {
 	settings->audiosink = value;
-	SetVolume(GetVolume());
+	applyCurrentVolume();
+	SaveSettings();
 }
 
 // HDMI output switching (sunxi disp2, kernel 4.9 BSP). The dispdbg debugfs
@@ -825,7 +848,10 @@ static int get_audiocodec_card_num() {
 }
 
 void SetRawVolume(int val) { // in: 0-100
-    if (GetAudioSink() == AUDIO_SINK_BLUETOOTH) {
+	setRawVolumeForSink(settings->audiosink, val);
+}
+static void setRawVolumeForSink(int sink, int val) { // val: 0-100
+    if (sink == AUDIO_SINK_BLUETOOTH) {
         // bluealsa is a mixer plugin, not exposed as a separate card
         char ctl_name[128] = {0};
         int found = 0;
@@ -842,7 +868,7 @@ void SetRawVolume(int val) { // in: 0-100
 			//printf("Set '%s' to %d%%\n", ctl_name, val); fflush(stdout);
         }
     } 
-	else if (GetAudioSink() == AUDIO_SINK_USBDAC) {
+	else if (sink == AUDIO_SINK_USBDAC) {
 		// USB DAC path: grab the first card that is not called "audiocodec"
 		int card_num = get_usbc_card_num();
 		if(card_num < 0) {
