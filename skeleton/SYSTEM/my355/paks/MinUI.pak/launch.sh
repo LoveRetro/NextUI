@@ -44,7 +44,7 @@ echo 20 > /sys/class/gpio/export
 echo -n out > /sys/class/gpio/gpio20/direction
 echo -n 0 > /sys/class/gpio/gpio20/value
 
-#keyboard
+# keyboard keys too, some paks read them; NextUI itself only needs the gamepad
 echo 0 > /sys/class/miyooio_chr_dev/joy_type
 
 # disable system-level lid handling

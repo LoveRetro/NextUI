@@ -22,8 +22,8 @@
 #define BRIGHTNESS_MIN 	0
 #define BRIGHTNESS_MAX 	10
 
-// uses different codes from SDL
-#define CODE_MENU		1
+// uses different codes from SDL; MENU from the gamepad, so joy_type doesn't matter
+#define CODE_MENU		BTN_MODE
 #define CODE_PLUS		115
 #define CODE_MINUS		114
 
@@ -76,12 +76,19 @@ static int isUSBInput(int n) {
 	return strstr(link, "/usb")!=NULL;
 }
 
+static int isGamepad(int n) {
+	char path[48], name[64] = "";
+	sprintf(path, "/sys/class/input/event%i/device/name", n);
+	getFile(path, name, sizeof(name));
+	return exactMatch(name, "MIYOO Player1\n");
+}
+
 // re-run periodically, USB nodes come and go
 static void scanInputs(void) {
 	for (int i=0; i<MAX_EVENT_NODES; i++) {
 		// adc-keys reports the same codes as event0 and would double every
-		// press, so past event0 only USB devices (eg. headset controls) count
-		int wanted = (i==0) || isUSBInput(i);
+		// press, so past event0 only the gamepad and USB devices count
+		int wanted = (i==0) || isGamepad(i) || isUSBInput(i);
 		if (wanted && inputs[i]<0) {
 			char path[32];
 			sprintf(path, "/dev/input/event%i", i);
