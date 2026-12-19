@@ -130,7 +130,7 @@ void PLAT_getCPUSpeed()
 }
 
 void PLAT_getGPUTemp() {
-	perf.gpu_temp = getInt("/sys/devices/virtual/thermal/thermal_zone2/temp")/1000;
+	perf.gpu_temp = getInt("/sys/devices/virtual/thermal/thermal_zone1/temp")/1000;
 }
 
 void PLAT_getGPUSpeed() {
