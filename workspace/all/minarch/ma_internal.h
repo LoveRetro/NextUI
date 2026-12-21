@@ -108,6 +108,7 @@ extern int DEVICE_PITCH;
 extern int ambient_mode;
 extern int show_debug;
 extern int shader_reset_suppressed;
+extern int video_geometry_changed;
 
 extern char* scaling_labels[];
 extern int simple_mode;

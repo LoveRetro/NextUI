@@ -202,7 +202,9 @@ bool environment_callback(unsigned cmd, void *data) { // copied from picoarch in
 			double a = geom->aspect_ratio;
 			if (a <= 0) a = (double)geom->base_width / geom->base_height;
 			core.aspect_ratio = a;
-			renderer.dst_p = 0;
+			// soft rescale: re-run selectScaler on the next frame without the
+			// full clear/shader reset (cores call this on mid-game resolution changes)
+			video_geometry_changed = 1;
 		}
 		return true;
 	}
