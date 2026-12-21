@@ -762,14 +762,24 @@ static void video_refresh_callback_main(const void *data, unsigned width, unsign
 
 	// if source has changed size (or forced by dst_p==0)
 	// eg. true src + cropped src + fixed dst + cropped dst
-	if (renderer.dst_p==0 || width!=renderer.true_w || height!=renderer.true_h) {
+	if (renderer.dst_p==0 || video_geometry_changed || width!=renderer.true_w || height!=renderer.true_h) {
+		int forced = renderer.dst_p==0;
+		video_geometry_changed = 0;
 		selectScaler(width, height, pitch);
-		GFX_clearAll();
-		if (!shader_reset_suppressed) {
-			GFX_resetShaders();
-		} else {
-			shader_reset_suppressed = 0; // consume suppression after one use
+		if (forced) {
+			// full reset: first frame, returning from menu, scaling/shader option changes
+			GFX_clearAll();
+			if (!shader_reset_suppressed) {
+				GFX_resetShaders();
+			} else {
+				shader_reset_suppressed = 0; // consume suppression after one use
+			}
 		}
+		// else: the core changed resolution mid-game (eg. SNES hi-res text boxes,
+		// PS1 menus). GFX_blitRenderer() -> resizeVideo() already flags the GL
+		// textures/shader passes for reallocation and clears the framebuffer, so
+		// skip GFX_clearAll(): its two blocking SDL flips present black frames
+		// (flicker) and stall the core long enough to underrun audio (#537).
 	}
 	
 	// debug

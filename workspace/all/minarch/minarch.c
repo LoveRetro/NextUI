@@ -70,6 +70,7 @@ int DEVICE_WIDTH = 0;
 int DEVICE_HEIGHT = 0;
 int DEVICE_PITCH = 0;
 int shader_reset_suppressed = 0;
+int video_geometry_changed = 0; // core called SET_GEOMETRY: rescale without a full video reset
 
 GFX_Renderer renderer;
 
